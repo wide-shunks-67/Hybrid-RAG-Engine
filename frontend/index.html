@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hybrid RAG &middot; Document Intelligence</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+<link rel="stylesheet" href="style.css" />
+</head>
+<body data-theme="dark">
+
+<div class="app-shell">
+
+  <!-- Mobile top bar -->
+  <header class="mobile-topbar">
+    <button class="icon-btn" id="open-sidebar-btn" aria-label="Open library">
+      <i data-lucide="panel-left"></i>
+    </button>
+    <div class="mobile-brand">
+      <img src="./assets/logo.png" alt="Logo" class="brand-logo brand-logo--sm" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+      <span class="brand-logo-fallback brand-logo-fallback--sm"><i data-lucide="layers-3"></i></span>
+      <span>Hybrid RAG</span>
+    </div>
+    <span class="status-pill" id="status-pill-mobile">
+      <span class="status-dot" id="status-dot-mobile"></span>
+    </span>
+  </header>
+
+  <!-- Offline banner -->
+  <div class="offline-banner hidden" id="offline-banner">
+    <i data-lucide="wifi-off"></i>
+    <span>Can't reach the backend at <code id="offline-api-base"></code>.</span>
+    <button class="btn-ghost-sm" id="retry-health-btn">Retry</button>
+  </div>
+
+  <div class="drawer-scrim" id="sidebar-scrim"></div>
+
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">
+        <img src="./assets/logo.png" alt="Logo" class="brand-logo" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+        <span class="brand-logo-fallback"><i data-lucide="layers-3"></i></span>
+        <span class="brand-title">Hybrid RAG</span>
+      </div>
+      <button class="icon-btn mobile-only" id="close-sidebar-btn" aria-label="Close">
+        <i data-lucide="x"></i>
+      </button>
+      <button class="icon-btn desktop-only" id="collapse-sidebar-btn" aria-label="Collapse sidebar">
+        <i data-lucide="panel-left-close"></i>
+      </button>
+    </div>
+
+    <div class="status-row">
+      <span class="status-pill" id="status-pill">
+        <span class="status-dot" id="health-dot"></span>
+        <span id="health-label">Connecting&hellip;</span>
+      </span>
+    </div>
+
+    <button class="upload-btn" id="upload-btn-trigger">
+      <i data-lucide="upload"></i>
+      <span>Upload PDF</span>
+    </button>
+    <input type="file" id="file-input" accept="application/pdf,.pdf" hidden />
+
+    <div class="upload-progress hidden" id="upload-progress">
+      <div class="spinner"></div>
+      <span class="upload-progress-name" id="upload-progress-name">Indexing&hellip;</span>
+    </div>
+
+    <div class="sidebar-section-label">Library</div>
+
+    <div class="doc-list" id="doc-list">
+      <button class="doc-item doc-item--all active" id="scope-all-btn" data-doc-id="">
+        <span class="doc-item-icon"><i data-lucide="library"></i></span>
+        <span class="doc-item-name">All Documents</span>
+      </button>
+      <!-- document items injected here -->
+    </div>
+
+    <div class="doc-list-empty hidden" id="doc-list-empty">
+      <p>Drop a PDF anywhere in the sidebar, or use the button above.</p>
+    </div>
+
+    <div class="sidebar-footer">
+      <button class="footer-link-btn" id="new-workspace-btn">
+        <i data-lucide="refresh-ccw"></i>
+        <span>New Workspace</span>
+      </button>
+      <button class="theme-toggle" id="theme-toggle" aria-label="Toggle theme">
+        <i data-lucide="moon" id="theme-icon"></i>
+        <span id="theme-label">Dark</span>
+      </button>
+    </div>
+
+    <!-- Sidebar-wide drop overlay -->
+    <div class="sidebar-drop-overlay hidden" id="sidebar-drop-overlay">
+      <i data-lucide="file-up"></i>
+      <span>Drop PDF to upload</span>
+    </div>
+  </aside>
+
+  <!-- CENTER CANVAS -->
+  <main class="canvas">
+    <header class="canvas-topbar">
+      <button class="icon-btn desktop-only" id="expand-sidebar-btn" aria-label="Show library">
+        <i data-lucide="panel-left"></i>
+      </button>
+      <div class="topbar-scope" id="topbar-scope">
+        <i data-lucide="target"></i>
+        <span id="topbar-scope-text">All Documents</span>
+      </div>
+      <div class="topbar-spacer"></div>
+      <button class="icon-btn" id="open-drawer-btn" aria-label="Open source evidence" title="Source evidence">
+        <i data-lucide="panel-right"></i>
+      </button>
+    </header>
+
+    <div class="canvas-scroll" id="canvas-scroll">
+
+      <!-- EMPTY STATE -->
+      <div class="empty-state" id="empty-state">
+        <img src="./assets/logo.png" alt="Logo" class="brand-logo brand-logo--hero" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+        <span class="brand-logo-fallback brand-logo-fallback--hero"><i data-lucide="layers-3"></i></span>
+        <h1>Ask your documents anything</h1>
+        <p class="empty-state-sub">Hybrid retrieval, cross-encoder reranking, and strict citations&mdash;every answer traced back to its source.</p>
+
+        <div class="search-hero">
+          <div class="search-hero-row">
+            <textarea
+              id="question-input-hero"
+              class="search-hero-textarea"
+              placeholder="Ask a question about your documents&hellip;"
+              rows="1"
+              disabled
+            ></textarea>
+            <button class="send-btn" id="send-btn-hero" disabled aria-label="Send">
+              <i data-lucide="arrow-up"></i>
+            </button>
+          </div>
+          <div class="search-hero-controls">
+            <span class="inline-scope-pill" id="inline-scope-pill-hero">
+              <i data-lucide="target"></i>
+              <span id="inline-scope-text-hero">All Documents</span>
+            </span>
+            <label class="topk-inline">
+              <span>Top-K</span>
+              <select id="topk-select-hero" class="topk-select">
+                <option value="3">3</option>
+                <option value="5" selected>5</option>
+                <option value="8">8</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="starter-chips" id="starter-chips">
+          <button class="starter-chip" disabled data-prompt="Summarize the key findings of this document.">Summarize the key findings</button>
+          <button class="starter-chip" disabled data-prompt="What methodology or approach is used, and why?">Explain the methodology</button>
+          <button class="starter-chip" disabled data-prompt="What are the main limitations or open questions mentioned?">List the limitations</button>
+        </div>
+        <p class="starter-chips-hint" id="starter-chips-hint">Upload a PDF to get started</p>
+      </div>
+
+      <!-- THREAD -->
+      <div class="thread" id="thread"></div>
+
+      <!-- STEPPED LOADER -->
+      <div class="stepped-loader hidden" id="stepped-loader">
+        <div class="stepped-loader-row">
+          <span class="stepped-loader-dot"></span>
+          <span class="stepped-loader-text" id="stepped-loader-text">Searching documents&hellip;</span>
+        </div>
+      </div>
+
+      <div class="thread-bottom-spacer"></div>
+    </div>
+
+    <!-- FLOATING FOLLOW-UP BAR -->
+    <div class="followup-bar hidden" id="followup-bar">
+      <div class="followup-inner">
+        <span class="inline-scope-pill followup-scope" id="inline-scope-pill-followup">
+          <i data-lucide="target"></i>
+          <span id="inline-scope-text-followup">All Documents</span>
+        </span>
+        <textarea
+          id="question-input"
+          class="followup-textarea"
+          placeholder="Ask a follow-up&hellip;"
+          rows="1"
+        ></textarea>
+        <label class="topk-inline topk-inline--compact">
+          <span>K</span>
+          <select id="topk-select" class="topk-select">
+            <option value="3">3</option>
+            <option value="5" selected>5</option>
+            <option value="8">8</option>
+          </select>
+        </label>
+        <button class="send-btn" id="send-btn" disabled aria-label="Send">
+          <i data-lucide="arrow-up"></i>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- SLIDE-OVER SOURCE DRAWER -->
+  <div class="drawer-scrim" id="drawer-scrim"></div>
+  <aside class="source-drawer" id="source-drawer">
+    <div class="source-drawer-header">
+      <div class="source-drawer-title">
+        <i data-lucide="shield-check"></i>
+        <span>Source Evidence</span>
+      </div>
+      <button class="icon-btn" id="close-drawer-btn" aria-label="Close">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+    <div class="source-drawer-body" id="source-drawer-body">
+      <div class="drawer-empty" id="drawer-empty">
+        <p>Ask a question, then click a citation to see the exact passage it came from.</p>
+      </div>
+      <div class="source-card-list" id="source-card-list"></div>
+    </div>
+  </aside>
+
+</div>
+
+<!-- Toasts -->
+<div class="toast-container" id="toast-container"></div>
+
+<!-- Generic confirm modal -->
+<div class="modal-overlay hidden" id="confirm-modal">
+  <div class="modal-box">
+    <div class="modal-icon" id="confirm-modal-icon"><i data-lucide="triangle-alert"></i></div>
+    <h2 id="confirm-modal-title">Start a new workspace?</h2>
+    <p id="confirm-modal-desc"></p>
+    <div class="modal-actions">
+      <button class="btn-secondary" id="confirm-cancel-btn">Cancel</button>
+      <button class="btn-danger" id="confirm-ok-btn">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

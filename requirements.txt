@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+python-multipart
+python-dotenv
+pydantic
+pypdf
+psycopg[binary]
+psycopg_pool
+pgvector
+google-genai
+cohere
