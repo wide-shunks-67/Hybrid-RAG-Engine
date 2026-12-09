@@ -6,7 +6,7 @@
   "use strict";
 
   // Swap to your Render URL (e.g., "https://hybrid-rag-api.onrender.com") before deploying to Netlify
-  const API_BASE = "http://127.0.0.1:8000";
+  const API_BASE = "https://hybrid-rag-engine-rb0q.onrender.com";
   const SESSION_KEY = "rag_session_id";
   const THEME_KEY = "rag_theme";
   const HEALTH_POLL_MS = 15000;
