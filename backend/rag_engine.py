@@ -80,7 +80,7 @@ class HybridRAGEngine:
 
         self.client = genai.Client(api_key=gemini_key)
         self.cohere = cohere.ClientV2(api_key=cohere_key)
-        self.embed_model = "gemini-embedding-001"
+        self.embed_model = "gemini-embedding-2"
         self.rerank_model = "rerank-v3.5"
         self.embed_dim = 384
 
@@ -392,7 +392,7 @@ class HybridRAGEngine:
         )
 
         response = self.client.models.generate_content(
-            model="gemini-4-hydrogen",
+            model="gemini-3.5-flash-lite",
             contents=f"Context:\n{context_blocks}\n\nQuestion: {question}",
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_PROMPT,
