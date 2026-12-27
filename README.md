@@ -1,6 +1,6 @@
 # Hybrid RAG · Document Intelligence Engine
 
-A multi-tenant, citation-grounded Retrieval-Augmented Generation (RAG) engine built with **FastAPI**, **PostgreSQL (`pgvector` + `tsvector`)**, **Gemini**, and **Cohere Rerank**. Engineered for verifiable PDF Q&A with a two-stage hybrid retrieval pipeline, multi-layer hallucination guardrails, and an editorial split-pane web interface running under **~80 MB RAM**.
+A session-scoped, citation-grounded Retrieval-Augmented Generation (RAG) engine built with **FastAPI**, **PostgreSQL (`pgvector` + `tsvector`)**, **Gemini**, and **Cohere Rerank**. Engineered for verifiable PDF Q&A with a two-stage hybrid retrieval pipeline, multi-layer hallucination guardrails, and an editorial split-pane web interface running under **~80 MB RAM**.
 
 ---
 
@@ -12,7 +12,7 @@ flowchart TB
         direction LR
         PDF["PDF Upload<br/>(≤ 10 MB Guard)"] --> Parse["pypdf Extraction<br/>& Normalization"]
         Parse --> Chunk["Sentence Chunking<br/>(280w, 2-sent overlap)"]
-        Chunk --> EmbDoc["gemini-embedding-001<br/>(384d, L2-Normalized)"]
+        Chunk --> EmbDoc["gemini-embedding-2<br/>(384d, L2-Normalized)"]
         EmbDoc --> DB[("Supabase PostgreSQL<br/>pgvector HNSW + tsvector GIN")]
     end
 
@@ -20,7 +20,7 @@ flowchart TB
         direction LR
         Query["User Query<br/>& Filler Cleanup"] --> Router{"Intent Router"}
         Router -- "Overview / Summary" --> SeqFetch["Sequential Opening<br/>Pages Fetch"]
-        Router -- "Specific Factual" --> EmbQ["gemini-embedding-001<br/>(RETRIEVAL_QUERY)"]
+        Router -- "Specific Factual" --> EmbQ["gemini-embedding-2<br/>(RETRIEVAL_QUERY)"]
 
         EmbQ --> Vec["Stage 1A: Dense Search<br/>(pgvector HNSW, Top 20)"]
         EmbQ --> BM25["Stage 1B: Lexical Search<br/>(ts_rank_cd GIN, Top 20)"]
@@ -63,7 +63,7 @@ flowchart TB
 ### 1. Ingestion & Matryoshka Vector Indexing
 * **Memory-Safe Streaming Upload:** `POST /upload` reads up to `MAX_FILE_SIZE + 1` bytes (`10 MB`) before parsing, rejecting oversized files immediately with `HTTP 413` to prevent out-of-memory crashes on constrained containers.
 * **Sentence-Aware Chunking:** Extracted text is cleaned of line-break hyphenations and standalone page numbers, then segmented along sentence boundaries into overlapping windows (`280` words max, `2`-sentence overlap) so definitions and formulas are never split mid-clause.
-* **Asymmetric 384-Dim Embeddings:** Uses `gemini-embedding-001` with task-specific prefixes (`RETRIEVAL_DOCUMENT` at ingestion, `RETRIEVAL_QUERY` at search), truncated via Matryoshka Representation Learning to `384` dimensions and L2-normalized (`v / ||v||_2`) for compact `pgvector` HNSW indexing.
+* **Asymmetric 384-Dim Embeddings:** Uses `gemini-embedding-2` with task-specific prefixes (`RETRIEVAL_DOCUMENT` at ingestion, `RETRIEVAL_QUERY` at search), truncated via Matryoshka Representation Learning to `384` dimensions and L2-normalized (`v / ||v||_2`) for compact `pgvector` HNSW indexing.
 
 ### 2. Stage 1: PostgreSQL Hybrid Retrieval with Reciprocal Rank Fusion (RRF)
 Single-stage vector search captures paraphrases well but can blur exact identifiers, formulas, and acronyms; pure keyword search matches exact terms but misses synonyms. Both run inside a single PostgreSQL CTE:
@@ -73,7 +73,7 @@ Single-stage vector search captures paraphrases well but can blur exact identifi
   $$\text{RRF}(d) = \frac{1}{60 + r_{\text{semantic}}(d)} + \frac{1}{60 + r_{\text{keyword}}(d)}$$
 
 ### 3. Stage 2: Cross-Encoder Reranking & Confidence Gate
-* The top 20 fused RRF candidates are passed to **Cohere `rerank-v3.5`**, which concatenates `[query, chunk]` and computes full token-level cross-attention across both simultaneously.
+* Up to 20 fused RRF candidates are passed to **Cohere `rerank-v3.5`**, which concatenates `[query, chunk]` and computes full token-level cross-attention across both simultaneously.
 * Any chunk scoring below **`0.04`** relevance is discarded. If zero chunks clear the threshold, the pipeline short-circuits and returns a grounded refusal without invoking the generator LLM.
 
 ### 4. Stage 3: Deterministic Generation & Citation Audit
@@ -81,19 +81,19 @@ Single-stage vector search captures paraphrases well but can blur exact identifi
 * **Pydantic Structured Output:** `gemini-3.5-flash-lite` runs at `temperature=0.0` constrained to a `RAGResponse` schema (`answer`, `cited_ids`, `is_answerable`).
 * **Post-Generation Verification:** The backend intersects the model's `cited_ids` with the actual retrieved source chunk IDs (`valid_ids`). If the model fails to ground its claims in a verified chunk ID, the response is suppressed.
 
-### 5. Multi-Tenant Isolation & Sub-80 MB Runtime Footprint
-* **Session-Scoped Workspaces:** Every request carries an `X-Session-ID` header, scoping all document and chunk queries per browser session with cascading deletes (`ON DELETE CASCADE`).
+### 5. Session-Scoped Data Separation & Sub-80 MB Runtime Footprint
+* **Session-Scoped Workspaces:** Document and chunk queries are scoped by `X-Session-ID`; the browser creates a random local session ID. This is request scoping, not user authentication or an authorization boundary. Do not rely on it alone to protect sensitive documents in a shared production deployment. Cascading deletes remove a document's chunks (`ON DELETE CASCADE`).
 * **API-Offloaded Inference & Pooling:** Offloading embeddings and reranking to GPU-backed APIs alongside `psycopg_pool` connection pooling keeps backend memory usage at **~80 MB RAM**, fitting well inside Render's 512 MB free tier.
 
 ---
 
 ## Retrieval & Guardrail Evaluation
 
-Evaluated via `eval.py` on a 60-page, 77-chunk indexed slice of *Fundamentals of Data Visualization* across **20 heavily paraphrased answerable queries** and **8 in-domain hard-negative queries** sampled from unindexed chapters (`Top-5`):
+A small, project-specific evaluation in `eval.py` uses a 60-page, 77-chunk indexed slice of *Fundamentals of Data Visualization* across **20 heavily paraphrased answerable queries** and **8 in-domain hard-negative queries** sampled from unindexed chapters (`Top-5`):
 
 | Pipeline Mode | In-Domain Hard-Neg Blocked | Avg Top-1 Rerank Score (Pos vs. Hard-Neg) | Avg Retrieval Latency |
 | :--- | :---: | :---: | :---: |
-| Vector-Only (`gemini-embedding-001`) | 0.0% | — | 716 ms |
+| Vector-Only (`gemini-embedding-2`) | 0.0% | — | 716 ms |
 | Hybrid RRF (Vector + BM25) | 0.0% | — | 715 ms |
 | **Hybrid RRF + Cohere Rerank (`0.04` Gate)** | **75.0%** | **`0.266` vs. `0.064` (4.1×)** | **1468 ms** |
 
@@ -105,7 +105,7 @@ Evaluated via `eval.py` on a 60-page, 77-chunk indexed slice of *Fundamentals of
 
 * **Backend:** Python 3.11+, FastAPI, Uvicorn, Pydantic v2, `pypdf`
 * **Database & Search:** PostgreSQL (Supabase), `pgvector` (HNSW), PostgreSQL Full-Text Search (`tsvector` + GIN), `psycopg` + `psycopg_pool`
-* **AI & Reranking:** Google GenAI SDK (`gemini-embedding-001` at 384 dims, `gemini-3.5-flash-lite`), Cohere Rerank (`rerank-v3.5`)
+* **AI & Reranking:** Google GenAI SDK (`gemini-embedding-2` at 384 dims, `gemini-3.5-flash-lite`), Cohere Rerank (`rerank-v3.5`)
 * **Frontend:** Vanilla JavaScript (ES6+), HTML5, CSS3, `marked.js`, `DOMPurify`, Lucide Icons
 * **Deployment:** Render (FastAPI backend) + Vercel (static frontend)
 
