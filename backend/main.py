@@ -29,12 +29,12 @@ def health():
 
 
 @app.get("/documents", response_model=list[DocumentInfo])
-def get_documents(x_session_id: str = Header(default="default")):
+def get_documents(x_session_id: str = Header(..., alias="X-Session-ID")):
     return engine.list_documents(session_id=x_session_id)
 
 
 @app.delete("/documents/{doc_id}")
-def delete_document(doc_id: int, x_session_id: str = Header(default="default")):
+def delete_document(doc_id: int, x_session_id: str = Header(..., alias="X-Session-ID")):
     if not engine.delete_document(doc_id, session_id=x_session_id):
         raise HTTPException(status_code=404, detail="Document not found.")
     return {"status": "deleted", "doc_id": doc_id}
@@ -78,7 +78,7 @@ async def upload_pdf(
 @app.post("/query", response_model=QueryResult)
 def ask_question(
     req: QueryRequest,
-    x_session_id: str = Header(default="default"),
+    x_session_id: str = Header(..., alias="X-Session-ID"),
 ):
     if not req.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
